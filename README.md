@@ -43,6 +43,8 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Menú de pausa**: reanudar, reiniciar, ver controles y elegir el nivel inicial (1–10) de la próxima partida.
 - **Game Over** con opción de reinicio.
+- **Pantalla de inicio** con los records y el botón Jugar.
+- **Records** (guardados en `localStorage`): top 5 con nombre del jugador, mejor combo (piezas consecutivas que limpian al menos una línea) y líneas máximas en una partida. Se muestran al inicio y en el game over, donde se resalta la puntuación que entra en el top; se pueden borrar con confirmación.
 - **Skins**: selector `SKIN` en el panel lateral (también utilizable en pausa y game over) con Retro, Neon, Pastel y Pixel art. La preferencia se guarda en `localStorage` y es compatible con el modo claro/oscuro.
 
 ---
@@ -100,7 +102,7 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza, selector de skin y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay para la **pantalla de inicio** y los estados **PAUSA** y **GAME OVER**.
 
 ### 2. `style.css`
 
@@ -124,6 +126,8 @@ Contiene toda la lógica del juego. A grandes rasgos:
 ### Flujo del juego
 
 ```
+showStart()                         → records y botón Jugar
+  ↓
 init()
   ├─ createBoard()                  → matriz vacía
   ├─ next = randomPiece()
@@ -139,7 +143,7 @@ init()
    keydown → mover / rotar / soft-drop / hard-drop / pausa
 ```
 
-Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**.
+Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**. Si la puntuación entra en el top 5, pide el nombre; reiniciar sin guardar no la registra.
 
 ---
 

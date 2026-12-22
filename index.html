@@ -62,6 +62,21 @@
       <div class="overlay-box">
         <p id="overlay-title">GAME OVER</p>
         <p id="overlay-score"></p>
+        <div id="records" class="records">
+          <form id="record-form" class="record-form" hidden>
+            <input id="player-name" maxlength="12" placeholder="Tu nombre" aria-label="Nombre del jugador" autocomplete="off" />
+            <button>Guardar</button>
+          </form>
+          <span class="label">TOP 5</span>
+          <ol id="top-list"></ol>
+          <p class="record-stats">Mejor combo: <b id="best-combo">0</b><br />Líneas máximas: <b id="max-lines">0</b></p>
+          <button type="button" id="reset-records-btn">Borrar records</button>
+          <div id="reset-confirm" hidden>
+            <p>¿Borrar todos los records?</p>
+            <button type="button" id="reset-yes-btn">Sí, borrar</button>
+            <button type="button" id="reset-no-btn">Cancelar</button>
+          </div>
+        </div>
         <div id="main-view" class="menu-view">
           <button id="resume-btn" class="pause-only">Reanudar</button>
           <button id="restart-btn">Reiniciar</button>
