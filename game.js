@@ -4,17 +4,72 @@ const COLS = 10;
 const ROWS = 20;
 const BLOCK = 30;
 
-const COLORS = [
-  null,
-  '#4dd0e1', // I - cyan
-  '#ffd54f', // O - yellow
-  '#ba68c8', // T - purple
-  '#81c784', // S - green
-  '#e57373', // Z - red
-  '#90caf9', // J - pale blue
-  '#ffb74d', // L - orange
-  '#9e9e9e', // N - tuerca (gris metálico)
-];
+// cada skin: paleta por índice de pieza (1–8) y cómo pintar un bloque con esquina en (x, y)
+const SKINS = {
+  retro: {
+    colors: [
+      null,
+      '#4dd0e1', // I - cyan
+      '#ffd54f', // O - yellow
+      '#ba68c8', // T - purple
+      '#81c784', // S - green
+      '#e57373', // Z - red
+      '#90caf9', // J - pale blue
+      '#ffb74d', // L - orange
+      '#9e9e9e', // N - tuerca (gris metálico)
+    ],
+    draw(context, x, y, size, color) {
+      context.fillStyle = color;
+      context.fillRect(x + 1, y + 1, size - 2, size - 2);
+      // highlight
+      context.fillStyle = 'rgba(255,255,255,0.12)';
+      context.fillRect(x + 1, y + 1, size - 2, 4);
+    },
+  },
+  neon: {
+    colors: [null, '#00f0ff', '#fff200', '#d400ff', '#39ff14', '#ff1744', '#2979ff', '#ff9100', '#e0e0ff'],
+    draw(context, x, y, size, color) {
+      context.shadowColor = color;
+      context.shadowBlur = 12;
+      context.fillStyle = color;
+      context.fillRect(x + 3, y + 3, size - 6, size - 6);
+      context.shadowBlur = 0;
+      context.fillStyle = 'rgba(0,0,0,0.45)';
+      context.fillRect(x + 6, y + 6, size - 12, size - 12);
+    },
+  },
+  pastel: {
+    colors: [null, '#a0dde6', '#fbe7a1', '#d7b5e8', '#b8e2b0', '#f4b0b0', '#b4c7f0', '#fbcda0', '#cfcbd6'],
+    draw(context, x, y, size, color) {
+      context.fillStyle = color;
+      context.beginPath();
+      context.roundRect(x + 1, y + 1, size - 2, size - 2, 8);
+      context.fill();
+      context.fillStyle = 'rgba(255,255,255,0.35)';
+      context.beginPath();
+      context.roundRect(x + 5, y + 4, size - 10, 5, 3);
+      context.fill();
+    },
+  },
+  pixel: {
+    colors: [null, '#29adff', '#ffec27', '#a44cc0', '#00c844', '#ff004d', '#5f6fd8', '#ffa300', '#a7a7a7'],
+    draw(context, x, y, size, color) {
+      context.fillStyle = color;
+      context.fillRect(x + 1, y + 1, size - 2, size - 2);
+      // textura: rejilla de 4×4 "píxeles", claros arriba-izquierda y oscuros abajo-derecha
+      const p = (size - 2) / 4;
+      for (let r = 0; r < 4; r++)
+        for (let c = 0; c < 4; c++) {
+          const edge = r === 0 || c === 0 ? 'rgba(255,255,255,0.35)'
+            : r === 3 || c === 3 ? 'rgba(0,0,0,0.35)'
+            : (r + c) % 2 ? 'rgba(0,0,0,0.18)' : null;
+          if (!edge) continue;
+          context.fillStyle = edge;
+          context.fillRect(x + 1 + c * p, y + 1 + r * p, p, p);
+        }
+    },
+  },
+};
 
 const PIECES = [
   null,
@@ -47,8 +102,9 @@ const backBtn = document.getElementById('back-btn');
 const mainView = document.getElementById('main-view');
 const controlsView = document.getElementById('controls-view');
 const startLevelSelect = document.getElementById('start-level');
+const skinSelect = document.getElementById('skin-select');
 
-let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, startLevel;
+let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, startLevel, skin;
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -170,13 +226,9 @@ function updateHUD() {
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = COLORS[colorIndex];
+  const { colors, draw: paint } = SKINS[skin];
   context.globalAlpha = alpha ?? 1;
-  context.fillStyle = color;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  // highlight
-  context.fillStyle = 'rgba(255,255,255,0.12)';
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+  paint(context, x * size, y * size, size, colors[colorIndex]);
   context.globalAlpha = 1;
 }
 
@@ -205,6 +257,9 @@ function draw() {
   for (let r = 0; r < ROWS; r++)
     for (let c = 0; c < COLS; c++)
       drawBlock(ctx, c, r, board[r][c], BLOCK);
+
+  // en game over current es la pieza que colisiona: no se pinta al redibujar
+  if (gameOver) return;
 
   // ghost
   const gy = ghostY();
@@ -304,8 +359,14 @@ function init() {
 }
 
 document.addEventListener('keydown', e => {
-  if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) togglePause(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // no robar atajos del navegador (Ctrl+P)
+  if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); if (!e.repeat) togglePause(); return; } // preventDefault: "p" no elige Pastel en el select
   if (paused || gameOver) return;
+  // foco que quedó en el select (se cerró sin cambiar): la tecla es del juego, no de la skin
+  if (e.target === skinSelect && /^(Arrow|Space|KeyX)/.test(e.code)) {
+    e.preventDefault();
+    skinSelect.blur();
+  }
   switch (e.code) {
     case 'ArrowLeft':
       if (!collide(current.shape, current.x - 1, current.y)) current.x--;
@@ -330,9 +391,25 @@ document.addEventListener('keydown', e => {
 
 restartBtn.addEventListener('click', init);
 resumeBtn.addEventListener('click', togglePause);
-controlsBtn.addEventListener('click', () => showControls(true));
-backBtn.addEventListener('click', () => showControls(false));
+controlsBtn.addEventListener('click', () => { showControls(true); backBtn.focus(); });
+backBtn.addEventListener('click', () => { showControls(false); controlsBtn.focus(); });
 for (let i = 1; i <= 10; i++) startLevelSelect.add(new Option(i, i));
+
+function applySkin(name) {
+  skin = Object.hasOwn(SKINS, name) ? name : 'retro';
+  document.body.dataset.skin = skin;
+  skinSelect.value = skin;
+}
+
+applySkin(localStorage.getItem('tetris-skin'));
+
+skinSelect.addEventListener('change', () => {
+  applySkin(skinSelect.value);
+  localStorage.setItem('tetris-skin', skin);
+  draw();
+  drawNext();
+  skinSelect.blur();
+});
 
 const themeToggle = document.getElementById('theme-toggle');
 const toggleIcon = themeToggle.querySelector('.toggle-icon');
